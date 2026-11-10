@@ -77,7 +77,7 @@ import java.time.LocalDate
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BudgetScreen(viewModel: BudgetViewModel) {
+fun BudgetScreen(viewModel: BudgetViewModel, onNavigate: (AppScreen) -> Unit) {
 
     val data by viewModel.data.collectAsState()
     val activeUser by viewModel.activeUser.collectAsState()
@@ -100,6 +100,9 @@ fun BudgetScreen(viewModel: BudgetViewModel) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
+        bottomBar = {
+            DuoBottomNav(current = AppScreen.BUDGET, onSelect = onNavigate)
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = {

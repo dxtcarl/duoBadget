@@ -26,7 +26,8 @@ object Store {
             val root = JSONObject(file.readText())
             AppData(
                 settings = readSettings(root.optJSONObject("settings")),
-                expenses = readExpenses(root.optJSONArray("expenses"))
+                expenses = readExpenses(root.optJSONArray("expenses")),
+                shopping = readShopping(root.optJSONObject("shopping"))
             )
         } catch (e: Exception) {
             // A corrupted file must never crash the app: start clean instead.
@@ -54,6 +55,18 @@ object Store {
                     })
                 }
             })
+            put("shopping", JSONObject().apply {
+                put("items", JSONArray().apply {
+                    data.shopping.items.forEach { item ->
+                        put(JSONObject().apply {
+                            put("id", item.id)
+                            put("name", item.name)
+                            put("priceCents", item.priceCents)
+                            put("checked", item.checked)
+                        })
+                    }
+                })
+            })
         }
         val file = File(context.filesDir, FILE_NAME)
         val tmp = File(context.filesDir, "$FILE_NAME.tmp")
@@ -73,6 +86,24 @@ object Store {
             user1Name = obj.optString("user1Name", "User 1").ifBlank { "User 1" },
             user2Name = obj.optString("user2Name", "User 2").ifBlank { "User 2" }
         )
+    }
+
+    private fun readShopping(obj: JSONObject?): ShoppingList {
+        val array = obj?.optJSONArray("items") ?: return ShoppingList()
+        val items = mutableListOf<ShoppingItem>()
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            val name = o.optString("name", "").trim()
+            val price = o.optLong("priceCents", 0L)
+            if (name.isEmpty() || price <= 0L) continue
+            items += ShoppingItem(
+                id = o.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
+                name = name,
+                priceCents = price,
+                checked = o.optBoolean("checked", false)
+            )
+        }
+        return ShoppingList(items)
     }
 
     private fun readExpenses(array: JSONArray?): List<Expense> {

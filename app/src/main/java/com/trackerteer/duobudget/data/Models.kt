@@ -57,8 +57,26 @@ data class Settings(
     fun initialOf(userId: Int): String = nameOf(userId).trim().take(1).uppercase().ifEmpty { "?" }
 }
 
+/**
+ * One grocery run. Items go in one by one; checking an item off records it as a
+ * real expense (so the budget total drops automatically).
+ */
+data class ShoppingItem(
+    val id: String,
+    val name: String,
+    val priceCents: Long,
+    val checked: Boolean = false
+)
+
+data class ShoppingList(val items: List<ShoppingItem> = emptyList()) {
+    val toBuyCents: Long get() = items.filterNot { it.checked }.sumOf { it.priceCents }
+    val boughtCents: Long get() = items.filter { it.checked }.sumOf { it.priceCents }
+    val totalCents: Long get() = items.sumOf { it.priceCents }
+}
+
 /** Everything the app owns. Saved as one JSON file on the device. */
 data class AppData(
     val settings: Settings = Settings(),
-    val expenses: List<Expense> = emptyList()
+    val expenses: List<Expense> = emptyList(),
+    val shopping: ShoppingList = ShoppingList()
 )

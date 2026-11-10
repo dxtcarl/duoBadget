@@ -7,10 +7,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.trackerteer.duobudget.ui.AppScreen
 import com.trackerteer.duobudget.ui.BudgetScreen
 import com.trackerteer.duobudget.ui.BudgetViewModel
+import com.trackerteer.duobudget.ui.ShoppingScreen
 import com.trackerteer.duobudget.ui.theme.DuoBudgetTheme
 
 class MainActivity : ComponentActivity() {
@@ -24,9 +29,19 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val viewModel: BudgetViewModel = viewModel()
-                    BudgetScreen(viewModel)
+                    DuoBudgetApp(viewModel)
                 }
             }
         }
+    }
+}
+
+/** Switches between the money dashboard and the shopping list. */
+@Composable
+private fun DuoBudgetApp(viewModel: BudgetViewModel) {
+    val screen by viewModel.screen.collectAsState()
+    when (screen) {
+        AppScreen.BUDGET -> BudgetScreen(viewModel, onNavigate = viewModel::navigateTo)
+        AppScreen.SHOPPING -> ShoppingScreen(viewModel, onNavigate = viewModel::navigateTo)
     }
 }

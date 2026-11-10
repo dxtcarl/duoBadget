@@ -62,4 +62,76 @@ class ExpenseRepository(private val context: Context) {
     fun updateSettings(settings: Settings) {
         mutate { it.copy(settings = settings) }
     }
+
+    // ---------- Shopping list ----------
+    // Checking an item off writes a real Expense with a deterministic id
+    // ("shop-<itemId>"), so the budget totals move with no double counting.
+
+    private fun linkedExpenseId(itemId: String) = "shop-$itemId"
+
+    fun addShoppingItem(name: String, priceCents: Long) {
+        if (name.isBlank() || priceCents <= 0L) return
+        val item = ShoppingItem(
+            id = UUID.randomUUID().toString(),
+            name = name.trim(),
+            priceCents = priceCents,
+            checked = false
+        )
+        mutate { it.copy(shopping = it.shopping.copy(items = it.shopping.items + item)) }
+    }
+
+    fun toggleShoppingItem(itemId: String, userId: Int) {
+        mutate { app ->
+            val items = app.shopping.items.map { if (it.id == itemId) it.copy(checked = !it.checked) else it }
+            val item = items.firstOrNull { it.id == itemId } ?: return@mutate app
+            val expenseId = linkedExpenseId(item.id)
+            val expenses = if (item.checked) {
+                val existing = app.expenses.firstOrNull { it.id == expenseId }
+                val entry = existing?.copy(amountCents = item.priceCents, note = item.name)
+                    ?: Expense(
+                        id = expenseId,
+                        amountCents = item.priceCents,
+                        category = Category.GROCERIES,
+                        note = item.name,
+                        date = LocalDate.now(),
+                        userId = if (userId == 2) 2 else 1
+                    )
+                app.expenses.filterNot { it.id == expenseId } + entry
+            } else {
+                app.expenses.filterNot { it.id == expenseId }
+            }
+            app.copy(shopping = app.shopping.copy(items = items), expenses = expenses)
+        }
+    }
+
+    fun updateShoppingItem(updated: ShoppingItem) {
+        mutate { app ->
+            val items = app.shopping.items.map { if (it.id == updated.id) updated else it }
+            val expenseId = linkedExpenseId(updated.id)
+            val expenses = if (updated.checked) {
+                app.expenses.map {
+                    if (it.id == expenseId) it.copy(amountCents = updated.priceCents, note = updated.name) else it
+                }
+            } else {
+                app.expenses.filterNot { it.id == expenseId }
+            }
+            app.copy(shopping = app.shopping.copy(items = items), expenses = expenses)
+        }
+    }
+
+    fun deleteShoppingItem(itemId: String) {
+        mutate { app ->
+            app.copy(
+                shopping = app.shopping.copy(items = app.shopping.items.filterNot { it.id == itemId }),
+                expenses = app.expenses.filterNot { it.id == linkedExpenseId(itemId) }
+            )
+        }
+    }
+
+    /** Fresh list. Items already bought stay in the expense ledger. */
+    fun startNewTrip() {
+        // Only the list is cleared: every expense (including ones created by
+        // ticking items) is real money spent, so it stays in the budget.
+        mutate { app -> app.copy(shopping = ShoppingList()) }
+    }
 }
