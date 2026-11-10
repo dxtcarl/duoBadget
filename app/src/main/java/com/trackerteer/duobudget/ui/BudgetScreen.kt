@@ -118,8 +118,9 @@ fun BudgetScreen(viewModel: BudgetViewModel) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 100.dp),
+                .padding(innerPadding)
+                .padding(bottom = 92.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item { HeaderBar(onSettings = { settingsOpen = true }) }
@@ -788,11 +789,11 @@ private fun EmptyState() {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 30.dp),
+                .padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(text = "\uD83E\uDDFE", fontSize = 30.sp)
-            Spacer(modifier = Modifier.height(10.dp))
+            Text(text = "\uD83E\uDDFE", fontSize = 26.sp)
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "Nothing logged in this period",
                 fontSize = 14.5.sp,
@@ -801,7 +802,7 @@ private fun EmptyState() {
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Tap “Add expense” to record what you or your partner bought.",
+                text = "Tap “Add expense” to log the first one.",
                 fontSize = 12.5.sp,
                 color = InkMuted,
                 textAlign = TextAlign.Center
