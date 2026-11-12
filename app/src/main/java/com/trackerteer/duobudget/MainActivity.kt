@@ -15,6 +15,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.trackerteer.duobudget.ui.AppScreen
 import com.trackerteer.duobudget.ui.BudgetScreen
 import com.trackerteer.duobudget.ui.BudgetViewModel
+import com.trackerteer.duobudget.ui.ReceiptsScreen
 import com.trackerteer.duobudget.ui.ShoppingScreen
 import com.trackerteer.duobudget.ui.theme.DuoBudgetTheme
 
@@ -43,5 +44,6 @@ private fun DuoBudgetApp(viewModel: BudgetViewModel) {
     when (screen) {
         AppScreen.BUDGET -> BudgetScreen(viewModel, onNavigate = viewModel::navigateTo)
         AppScreen.SHOPPING -> ShoppingScreen(viewModel, onNavigate = viewModel::navigateTo)
+        AppScreen.HISTORY -> ReceiptsScreen(viewModel, onNavigate = viewModel::navigateTo)
     }
 }

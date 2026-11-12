@@ -27,7 +27,8 @@ object Store {
             AppData(
                 settings = readSettings(root.optJSONObject("settings")),
                 expenses = readExpenses(root.optJSONArray("expenses")),
-                shopping = readShopping(root.optJSONObject("shopping"))
+                shopping = readShopping(root.optJSONObject("shopping")),
+                receipts = readReceipts(root.optJSONArray("receipts"))
             )
         } catch (e: Exception) {
             // A corrupted file must never crash the app: start clean instead.
@@ -62,10 +63,30 @@ object Store {
                             put("id", item.id)
                             put("name", item.name)
                             put("priceCents", item.priceCents)
+                            put("quantity", item.quantity)
                             put("checked", item.checked)
+                            item.paidByUserId?.let { put("paidByUserId", it) }
                         })
                     }
                 })
+            })
+            put("receipts", JSONArray().apply {
+                data.receipts.forEach { receipt ->
+                    put(JSONObject().apply {
+                        put("id", receipt.id)
+                        put("finishedOn", receipt.finishedOn.toString())
+                        put("items", JSONArray().apply {
+                            receipt.items.forEach { line ->
+                                put(JSONObject().apply {
+                                    put("name", line.name)
+                                    put("quantity", line.quantity)
+                                    put("unitPriceCents", line.unitPriceCents)
+                                    put("userId", line.userId)
+                                })
+                            }
+                        })
+                    })
+                }
             })
         }
         val file = File(context.filesDir, FILE_NAME)
@@ -100,10 +121,42 @@ object Store {
                 id = o.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
                 name = name,
                 priceCents = price,
-                checked = o.optBoolean("checked", false)
+                quantity = o.optInt("quantity", 1).coerceIn(1, 999),
+                checked = o.optBoolean("checked", false),
+                paidByUserId = if (o.has("paidByUserId")) o.optInt("paidByUserId", 1) else null
             )
         }
         return ShoppingList(items)
+    }
+
+    private fun readReceipts(array: JSONArray?): List<Receipt> {
+        if (array == null) return emptyList()
+        val out = mutableListOf<Receipt>()
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            val date = runCatching { LocalDate.parse(o.optString("finishedOn")) }.getOrNull() ?: continue
+            val linesArray = o.optJSONArray("items") ?: JSONArray()
+            val lines = mutableListOf<ReceiptItem>()
+            for (j in 0 until linesArray.length()) {
+                val line = linesArray.optJSONObject(j) ?: continue
+                val lineName = line.optString("name", "").trim()
+                val price = line.optLong("unitPriceCents", 0L)
+                if (lineName.isEmpty() || price <= 0L) continue
+                lines += ReceiptItem(
+                    name = lineName,
+                    quantity = line.optInt("quantity", 1).coerceIn(1, 999),
+                    unitPriceCents = price,
+                    userId = if (line.optInt("userId", 1) == 2) 2 else 1
+                )
+            }
+            if (lines.isEmpty()) continue
+            out += Receipt(
+                id = o.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
+                finishedOn = date,
+                items = lines
+            )
+        }
+        return out.sortedByDescending { it.finishedOn }
     }
 
     private fun readExpenses(array: JSONArray?): List<Expense> {

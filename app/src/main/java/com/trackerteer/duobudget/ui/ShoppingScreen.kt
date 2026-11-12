@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -95,24 +96,28 @@ fun ShoppingScreen(viewModel: BudgetViewModel, onNavigate: (AppScreen) -> Unit) 
 
     var name by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
+    var qtyText by remember { mutableStateOf("1") }
     var editing by remember { mutableStateOf<ShoppingItem?>(null) }
-    var askNewTrip by remember { mutableStateOf(false) }
+    var askFinishTrip by remember { mutableStateOf(false) }
 
     val nameFocus = remember { FocusRequester() }
+    val qtyFocus = remember { FocusRequester() }
     val priceFocus = remember { FocusRequester() }
 
     // System back returns to the budget screen instead of closing the app.
     BackHandler { onNavigate(AppScreen.BUDGET) }
 
     val parsedPrice = parseAmountToCents(price)
+    val parsedQty = qtyText.toIntOrNull()?.coerceIn(1, 999) ?: 1
     val canAdd = name.isNotBlank() && parsedPrice != null && parsedPrice > 0L
 
     fun submit() {
         val cents = parsedPrice ?: return
         if (name.isBlank() || cents <= 0L) return
-        viewModel.addShoppingItem(name, cents)
+        viewModel.addShoppingItem(name, cents, parsedQty)
         name = ""
         price = ""
+        qtyText = "1"
     }
 
     Scaffold(
@@ -122,11 +127,16 @@ fun ShoppingScreen(viewModel: BudgetViewModel, onNavigate: (AppScreen) -> Unit) 
             Column {
                 AddItemBar(
                     name = name,
+                    qty = qtyText,
                     price = price,
                     canAdd = canAdd,
                     nameFocus = nameFocus,
+                    qtyFocus = qtyFocus,
                     priceFocus = priceFocus,
                     onNameChange = { name = it },
+                    onQtyChange = { input ->
+                        if (input.length <= 3 && input.all { ch -> ch.isDigit() }) qtyText = input
+                    },
                     onPriceChange = { input ->
                         if (input.length <= 12 && Regex("^\\d*(\\.\\d{0,2})?$").matches(input)) price = input
                     },
@@ -161,8 +171,13 @@ fun ShoppingScreen(viewModel: BudgetViewModel, onNavigate: (AppScreen) -> Unit) 
                         )
                     }
                     if (items.isNotEmpty()) {
-                        TextButton(onClick = { askNewTrip = true }) {
-                            Text("New trip", fontSize = 12.5.sp, color = Teal, fontWeight = FontWeight.SemiBold)
+                        TextButton(onClick = { askFinishTrip = true }, enabled = bought.isNotEmpty()) {
+                            Text(
+                                text = "Finish trip",
+                                fontSize = 12.5.sp,
+                                color = if (bought.isNotEmpty()) Teal else InkMuted,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
@@ -170,9 +185,9 @@ fun ShoppingScreen(viewModel: BudgetViewModel, onNavigate: (AppScreen) -> Unit) 
 
             item {
                 TripSummary(
-                    toBuyCents = toBuy.sumOf { it.priceCents },
-                    boughtCents = bought.sumOf { it.priceCents },
-                    totalCents = items.sumOf { it.priceCents },
+                    toBuyCents = toBuy.sumOf { it.lineTotalCents },
+                    boughtCents = bought.sumOf { it.lineTotalCents },
+                    totalCents = items.sumOf { it.lineTotalCents },
                     checkedCount = bought.size,
                     itemCount = items.size
                 )
@@ -195,7 +210,7 @@ fun ShoppingScreen(viewModel: BudgetViewModel, onNavigate: (AppScreen) -> Unit) 
             }
 
             if (bought.isNotEmpty()) {
-                item { SectionHeader("Bought", "${formatMoney(bought.sumOf { it.priceCents })} deducted") }
+                item { SectionHeader("Bought", "${formatMoney(bought.sumOf { it.lineTotalCents })} deducted") }
                 item {
                     Box(
                         modifier = Modifier
@@ -238,25 +253,26 @@ fun ShoppingScreen(viewModel: BudgetViewModel, onNavigate: (AppScreen) -> Unit) 
         )
     }
 
-    if (askNewTrip) {
+    if (askFinishTrip) {
         AlertDialog(
-            onDismissRequest = { askNewTrip = false },
-            title = { Text("Start a new trip?", fontWeight = FontWeight.Bold) },
+            onDismissRequest = { askFinishTrip = false },
+            title = { Text("Finish this trip?", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "The list will be emptied. Items you already ticked stay in your expenses, " +
-                        "so your budget history is not lost.",
+                    "The ${bought.size} ticked item${if (bought.size == 1) "" else "s"} " +
+                        "(${formatMoney(bought.sumOf { it.lineTotalCents })}) become a receipt in History. " +
+                        "They stay in your expenses too, and any unticked items stay on the list.",
                     fontSize = 13.sp
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.startNewTrip()
-                    askNewTrip = false
-                }) { Text("Start new", color = Teal, fontWeight = FontWeight.Bold) }
+                    viewModel.finishTrip()
+                    askFinishTrip = false
+                }) { Text("Save receipt", color = Teal, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { askNewTrip = false }) { Text("Cancel", color = InkMuted) }
+                TextButton(onClick = { askFinishTrip = false }) { Text("Cancel", color = InkMuted) }
             }
         )
     }
@@ -265,11 +281,14 @@ fun ShoppingScreen(viewModel: BudgetViewModel, onNavigate: (AppScreen) -> Unit) 
 @Composable
 private fun AddItemBar(
     name: String,
+    qty: String,
     price: String,
     canAdd: Boolean,
     nameFocus: FocusRequester,
+    qtyFocus: FocusRequester,
     priceFocus: FocusRequester,
     onNameChange: (String) -> Unit,
+    onQtyChange: (String) -> Unit,
     onPriceChange: (String) -> Unit,
     onAdd: () -> Unit
 ) {
@@ -286,13 +305,28 @@ private fun AddItemBar(
                 value = name,
                 onValueChange = onNameChange,
                 modifier = Modifier
-                    .weight(1.7f)
+                    .weight(1.55f)
                     .focusRequester(nameFocus),
-                placeholder = { Text("Item e.g. Rice 5kg", fontSize = 13.sp) },
+                placeholder = { Text("Item e.g. Rice 5kg", fontSize = 12.5.sp) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 textStyle = MaterialTheme.typography.bodyMedium,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(onNext = { qtyFocus.requestFocus() })
+            )
+            OutlinedTextField(
+                value = qty,
+                onValueChange = onQtyChange,
+                modifier = Modifier
+                    .weight(0.55f)
+                    .focusRequester(qtyFocus),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                textStyle = MaterialTheme.typography.bodyMedium,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Next
+                ),
                 keyboardActions = KeyboardActions(onNext = { priceFocus.requestFocus() })
             )
             OutlinedTextField(
@@ -301,8 +335,8 @@ private fun AddItemBar(
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(priceFocus),
-                placeholder = { Text("0.00", fontSize = 13.sp) },
-                prefix = { Text("₱", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Teal) },
+                placeholder = { Text("0.00", fontSize = 12.5.sp) },
+                prefix = { Text("₱", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Teal) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 textStyle = MaterialTheme.typography.bodyMedium,
@@ -478,12 +512,19 @@ private fun ShoppingRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = formatMoney(item.priceCents) +
+                    text = "${item.quantity} × ${formatMoney(item.priceCents)}" +
                         if (item.checked) " · in expenses" else "",
                     fontSize = 11.5.sp,
                     color = if (item.checked) Teal else InkMuted
                 )
             }
+            Text(
+                text = formatMoney(item.lineTotalCents),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (item.checked) InkMuted else Ink,
+                modifier = Modifier.padding(start = 6.dp)
+            )
             IconButton(onClick = onDelete, modifier = Modifier.size(38.dp)) {
                 Icon(
                     Icons.Filled.Delete,
@@ -541,6 +582,7 @@ private fun ShoppingItemSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(item.name) }
     var price by remember { mutableStateOf(centsToInput(item.priceCents)) }
+    var qty by remember { mutableStateOf(item.quantity) }
     val cents = parseAmountToCents(price)
     val valid = name.isNotBlank() && cents != null && cents > 0L
 
@@ -573,6 +615,32 @@ private fun ShoppingItemSheet(
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp)
             )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Quantity",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = InkMuted
+                    )
+                    Text(
+                        text = "Line total ${formatMoney(item.priceCents * qty)}",
+                        fontSize = 11.5.sp,
+                        color = InkMuted
+                    )
+                }
+                StepButton(label = "−") { if (qty > 1) qty -= 1 }
+                Text(
+                    text = qty.toString(),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Ink,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(52.dp)
+                )
+                StepButton(label = "+") { if (qty < 999) qty += 1 }
+            }
             Spacer(modifier = Modifier.height(12.dp))
             OutlinedTextField(
                 value = price,
@@ -590,7 +658,7 @@ private fun ShoppingItemSheet(
             Button(
                 onClick = {
                     val value = cents ?: return@Button
-                    onSave(item.copy(name = name.trim(), priceCents = value))
+                    onSave(item.copy(name = name.trim(), priceCents = value, quantity = qty))
                 },
                 enabled = valid,
                 modifier = Modifier
@@ -610,5 +678,21 @@ private fun ShoppingItemSheet(
                 Text("Delete item", color = Rose, fontWeight = FontWeight.SemiBold)
             }
         }
+    }
+}
+
+/** Small round −/+ button used by the quantity picker. */
+@Composable
+private fun StepButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(Color(0xFFF2F7F5))
+            .border(1.dp, Hairline, RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = label, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
     }
 }

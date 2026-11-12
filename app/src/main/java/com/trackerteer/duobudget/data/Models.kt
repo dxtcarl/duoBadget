@@ -60,23 +60,57 @@ data class Settings(
 /**
  * One grocery run. Items go in one by one; checking an item off records it as a
  * real expense (so the budget total drops automatically).
+ *
+ * `priceCents` is the price of ONE unit; the money that counts is
+ * `lineTotalCents = priceCents × quantity`.
  */
 data class ShoppingItem(
     val id: String,
     val name: String,
     val priceCents: Long,
-    val checked: Boolean = false
-)
+    val quantity: Int = 1,
+    val checked: Boolean = false,
+    val paidByUserId: Int? = null
+) {
+    val lineTotalCents: Long get() = priceCents * quantity.coerceAtLeast(1)
+}
 
 data class ShoppingList(val items: List<ShoppingItem> = emptyList()) {
-    val toBuyCents: Long get() = items.filterNot { it.checked }.sumOf { it.priceCents }
-    val boughtCents: Long get() = items.filter { it.checked }.sumOf { it.priceCents }
-    val totalCents: Long get() = items.sumOf { it.priceCents }
+    val toBuyCents: Long get() = items.filterNot { it.checked }.sumOf { it.lineTotalCents }
+    val boughtCents: Long get() = items.filter { it.checked }.sumOf { it.lineTotalCents }
+    val totalCents: Long get() = items.sumOf { it.lineTotalCents }
+}
+
+/** One line on a finished receipt. */
+data class ReceiptItem(
+    val name: String,
+    val quantity: Int,
+    val unitPriceCents: Long,
+    val userId: Int
+) {
+    val lineTotalCents: Long get() = unitPriceCents * quantity.coerceAtLeast(1)
+}
+
+/**
+ * A finished grocery trip, kept forever as a receipt.
+ * Expenses for the bought items already exist in the budget; a receipt is the
+ * readable record of the trip itself.
+ */
+data class Receipt(
+    val id: String,
+    val finishedOn: LocalDate,
+    val items: List<ReceiptItem>
+) {
+    val totalCents: Long get() = items.sumOf { it.lineTotalCents }
+    val itemCount: Int get() = items.size
+    val unitCount: Int get() = items.sumOf { it.quantity }
+    fun totalFor(userId: Int): Long = items.filter { it.userId == userId }.sumOf { it.lineTotalCents }
 }
 
 /** Everything the app owns. Saved as one JSON file on the device. */
 data class AppData(
     val settings: Settings = Settings(),
     val expenses: List<Expense> = emptyList(),
-    val shopping: ShoppingList = ShoppingList()
+    val shopping: ShoppingList = ShoppingList(),
+    val receipts: List<Receipt> = emptyList()
 )

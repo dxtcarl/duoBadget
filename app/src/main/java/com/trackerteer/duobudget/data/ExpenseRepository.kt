@@ -69,12 +69,13 @@ class ExpenseRepository(private val context: Context) {
 
     private fun linkedExpenseId(itemId: String) = "shop-$itemId"
 
-    fun addShoppingItem(name: String, priceCents: Long) {
+    fun addShoppingItem(name: String, priceCents: Long, quantity: Int) {
         if (name.isBlank() || priceCents <= 0L) return
         val item = ShoppingItem(
             id = UUID.randomUUID().toString(),
             name = name.trim(),
             priceCents = priceCents,
+            quantity = quantity.coerceIn(1, 999),
             checked = false
         )
         mutate { it.copy(shopping = it.shopping.copy(items = it.shopping.items + item)) }
@@ -82,20 +83,28 @@ class ExpenseRepository(private val context: Context) {
 
     fun toggleShoppingItem(itemId: String, userId: Int) {
         mutate { app ->
-            val items = app.shopping.items.map { if (it.id == itemId) it.copy(checked = !it.checked) else it }
+            val items = app.shopping.items.map {
+                if (it.id == itemId) {
+                    if (it.checked) it.copy(checked = false, paidByUserId = null)
+                    else it.copy(checked = true, paidByUserId = if (userId == 2) 2 else 1)
+                } else it
+            }
             val item = items.firstOrNull { it.id == itemId } ?: return@mutate app
             val expenseId = linkedExpenseId(item.id)
             val expenses = if (item.checked) {
                 val existing = app.expenses.firstOrNull { it.id == expenseId }
-                val entry = existing?.copy(amountCents = item.priceCents, note = item.name)
-                    ?: Expense(
-                        id = expenseId,
-                        amountCents = item.priceCents,
-                        category = Category.GROCERIES,
-                        note = item.name,
-                        date = LocalDate.now(),
-                        userId = if (userId == 2) 2 else 1
-                    )
+                val entry = existing?.copy(
+                    amountCents = item.lineTotalCents,
+                    note = item.expenseNote(),
+                    userId = item.paidByUserId ?: userId
+                ) ?: Expense(
+                    id = expenseId,
+                    amountCents = item.lineTotalCents,
+                    category = Category.GROCERIES,
+                    note = item.expenseNote(),
+                    date = LocalDate.now(),
+                    userId = item.paidByUserId ?: if (userId == 2) 2 else 1
+                )
                 app.expenses.filterNot { it.id == expenseId } + entry
             } else {
                 app.expenses.filterNot { it.id == expenseId }
@@ -110,7 +119,9 @@ class ExpenseRepository(private val context: Context) {
             val expenseId = linkedExpenseId(updated.id)
             val expenses = if (updated.checked) {
                 app.expenses.map {
-                    if (it.id == expenseId) it.copy(amountCents = updated.priceCents, note = updated.name) else it
+                    if (it.id == expenseId) {
+                        it.copy(amountCents = updated.lineTotalCents, note = updated.expenseNote())
+                    } else it
                 }
             } else {
                 app.expenses.filterNot { it.id == expenseId }
@@ -128,10 +139,39 @@ class ExpenseRepository(private val context: Context) {
         }
     }
 
-    /** Fresh list. Items already bought stay in the expense ledger. */
-    fun startNewTrip() {
-        // Only the list is cleared: every expense (including ones created by
-        // ticking items) is real money spent, so it stays in the budget.
-        mutate { app -> app.copy(shopping = ShoppingList()) }
+    /**
+     * Turns everything ticked into a receipt in History, removes those items from
+     * the live list (un-ticked ones carry over), and leaves the expenses alone —
+     * the money was already spent.
+     */
+    fun finishTrip() {
+        mutate { app ->
+            val bought = app.shopping.items.filter { it.checked }
+            if (bought.isEmpty()) return@mutate app
+            val receipt = Receipt(
+                id = UUID.randomUUID().toString(),
+                finishedOn = LocalDate.now(),
+                items = bought.map { item ->
+                    ReceiptItem(
+                        name = item.name,
+                        quantity = item.quantity,
+                        unitPriceCents = item.priceCents,
+                        userId = item.paidByUserId ?: 1
+                    )
+                }
+            )
+            app.copy(
+                shopping = app.shopping.copy(items = app.shopping.items.filterNot { it.checked }),
+                receipts = listOf(receipt) + app.receipts
+            )
+        }
+    }
+
+    fun deleteReceipt(receiptId: String) {
+        mutate { app -> app.copy(receipts = app.receipts.filterNot { it.id == receiptId }) }
     }
 }
+
+/** "Rice 5kg ×2" when there is more than one unit. */
+private fun ShoppingItem.expenseNote(): String =
+    if (quantity > 1) "$name ×$quantity" else name

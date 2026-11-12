@@ -14,8 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.time.LocalDate
 
-/** Which of the two screens is showing. */
-enum class AppScreen { BUDGET, SHOPPING }
+/** Which screen is showing. */
+enum class AppScreen { BUDGET, SHOPPING, HISTORY }
 
 /**
  * Holds the state that is not stored on disk: which screen is open, which
@@ -69,8 +69,8 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
 
     // ---------- Shopping list ----------
 
-    fun addShoppingItem(name: String, priceCents: Long) =
-        repository.addShoppingItem(name, priceCents)
+    fun addShoppingItem(name: String, priceCents: Long, quantity: Int) =
+        repository.addShoppingItem(name, priceCents, quantity)
 
     /** Check/uncheck: a checked item becomes a real expense paid by the active user. */
     fun toggleShoppingItem(itemId: String) =
@@ -80,5 +80,8 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteShoppingItem(itemId: String) = repository.deleteShoppingItem(itemId)
 
-    fun startNewTrip() = repository.startNewTrip()
+    /** Finish the trip: ticked items become a receipt in History. */
+    fun finishTrip() = repository.finishTrip()
+
+    fun deleteReceipt(receiptId: String) = repository.deleteReceipt(receiptId)
 }

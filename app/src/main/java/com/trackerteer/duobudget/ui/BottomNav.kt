@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Icon
@@ -35,7 +36,7 @@ import com.trackerteer.duobudget.ui.theme.InkMuted
 import com.trackerteer.duobudget.ui.theme.Teal
 
 /**
- * Two-tab bar: the money dashboard and the shopping list.
+ * Three-tab bar: money dashboard, live shopping list, finished receipts.
  * Small hand-rolled version so the project needs no navigation library.
  */
 @Composable
@@ -52,8 +53,8 @@ fun DuoBottomNav(current: AppScreen, onSelect: (AppScreen) -> Unit) {
                 .fillMaxWidth()
                 .background(CardWhite)
                 .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             NavTab(
                 label = "Budget",
@@ -63,11 +64,18 @@ fun DuoBottomNav(current: AppScreen, onSelect: (AppScreen) -> Unit) {
                 onClick = { onSelect(AppScreen.BUDGET) }
             )
             NavTab(
-                label = "Shopping list",
+                label = "Shopping",
                 icon = Icons.Filled.ShoppingCart,
                 selected = current == AppScreen.SHOPPING,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(AppScreen.SHOPPING) }
+            )
+            NavTab(
+                label = "History",
+                icon = Icons.Filled.DateRange,
+                selected = current == AppScreen.HISTORY,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelect(AppScreen.HISTORY) }
             )
         }
     }
